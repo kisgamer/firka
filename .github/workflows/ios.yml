@@ -1,0 +1,47 @@
+name: ios
+
+on:
+  push:
+    branches: [feat/ios-port]
+  workflow_dispatch:
+
+jobs:
+  ipa:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+
+      # A blobless clone keeps the history and tags Flutter reads its version
+      # from, a shallow one makes it report 0.0.0-unknown.
+      - name: flutter sdk
+        run: |
+          git submodule update --init --filter=blob:none .flutter
+          echo "$PWD/.flutter/bin" >> "$GITHUB_PATH"
+
+      - name: dependencies
+        working-directory: firka
+        run: |
+          [ -f .env ] || cp .env.example .env
+          flutter --version
+          flutter pub get
+
+      - name: codegen
+        working-directory: firka
+        run: |
+          dart run scripts/codegen.dart
+          dart run build_runner build --delete-conflicting-outputs
+
+      - name: build
+        working-directory: firka
+        run: flutter build ios --release --no-codesign
+
+      - name: package
+        run: |
+          mkdir Payload
+          cp -r firka/build/ios/iphoneos/Runner.app Payload/
+          zip -qr firka.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firka-ipa
+          path: firka.ipa
